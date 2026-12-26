@@ -1,17 +1,5 @@
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -127,10 +_,8 @@
-         for (java.util.Iterator<io.papermc.paper.util.KeepAlive.PendingKeepAlive> itr = this.keepAlive.pendingKeepAlives.iterator(); itr.hasNext();) {
-             io.papermc.paper.util.KeepAlive.PendingKeepAlive ka = itr.next();
-             if (ka.challengeId() == packet.getId()) {
-+                // Clients may reply out of order (vanilla defers replies while frozen); not sampled, older pending challenges keep their deadline // Canvas - backport PaperMC/Paper#14602
-                 itr.remove();
--
--                LOGGER.info("Disconnecting {} for sending keepalive response ({}) out-of-order!", this.playerProfile().name(), packet.getId());
--                this.disconnectAsync(TIMEOUT_DISCONNECTION_MESSAGE, io.papermc.paper.connection.DisconnectionReason.TIMEOUT);
-                 return;
-             }
-         }
 @@ -330,11 +_,47 @@
      }
      // Canvas end - optimize flush calls with region threading
