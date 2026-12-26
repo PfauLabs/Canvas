@@ -4,12 +4,13 @@ import io.papermc.paperweight.core.tasks.patchroulette.AbstractPatchRouletteTask
 
 plugins {
     java
-    id("io.canvasmc.weaver.patcher") version "2.5.2"
-    id("xyz.jpenilla.resource-factory-paper-convention") version "1.4.0" apply false
+    id("io.canvasmc.weaver.patcher") version "2.5.4-SNAPSHOT"
+    id("xyz.jpenilla.resource-factory-paper-convention") version "1.5.0" apply false
 }
 
 val paperMavenPublicUrl = "https://repo.papermc.io/repository/maven-public/"
 val canvasMavenPublicUrl = "https://maven.canvasmc.io/public/"
+val canvasPatchRouletteEndpoint = "https://patch-roulette.canvasmc.io/api"
 
 paperweight {
     filterPatches = false
@@ -76,7 +77,7 @@ subprojects {
     }
 
     tasks.withType<AbstractPatchRouletteTask>().configureEach {
-        endpoint = "https://patch-roulette.canvasmc.io/api"
+        endpoint = canvasPatchRouletteEndpoint
     }
 
     extensions.configure<PublishingExtension> {
@@ -114,4 +115,9 @@ subprojects {
 // patching scripts
 tasks.register("fixupMinecraftFilePatches") {
     dependsOn(":canvas-server:fixupMinecraftSourcePatches")
+}
+
+// paper-api patching is performed by the root project
+tasks.withType<AbstractPatchRouletteTask>().configureEach {
+    endpoint = canvasPatchRouletteEndpoint
 }

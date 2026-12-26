@@ -120,7 +120,7 @@
      }
  
      public static List<MobCategory> getFilteredSpawningCategories(
-@@ -151,6 +_,11 @@
+@@ -152,6 +_,11 @@
      public static void spawnForChunk(
          final ServerLevel level, final LevelChunk chunk, final NaturalSpawner.SpawnState state, final List<MobCategory> spawningCategories
      ) {
@@ -132,7 +132,7 @@
          for (MobCategory mobCategory : spawningCategories) {
              // Paper start - Optional per player mob spawns
              final boolean canSpawn;
-@@ -165,12 +_,17 @@
+@@ -166,12 +_,17 @@
  
                  // Apply per-player limit
                  int minDiff = Integer.MAX_VALUE;
@@ -153,7 +153,7 @@
                      }
                  }
  
-@@ -180,7 +_,7 @@
+@@ -181,7 +_,7 @@
                  canSpawn = state.canSpawnForCategoryLocal(mobCategory, chunk.getPos());
              }
              if (canSpawn) {
@@ -162,7 +162,7 @@
                      maxSpawns, level.paperConfig().entities.spawning.perPlayerMobSpawns ? level.getChunkSource().chunkMap::updatePlayerMobTypeMap : null);
                  // Paper end - Optional per player mob spawns
              }
-@@ -197,31 +_,34 @@
+@@ -198,31 +_,34 @@
      }
      // Paper end - Add mobcaps commands
  
@@ -197,7 +197,7 @@
 +        final ServerLevel world = regionizedWorldData.world;
 +
 +        final ChunkPos pos = chunk.getPos();
-+        final RandomSource random = regionizedWorldData.getCanvasWorldData().simpleUnsafeLocalRandom;
++        final RandomSource random = regionizedWorldData.simpleUnsafeLocalRandom;
 +
 +        // using the min bounds and then adding an RNG with bound of 16 means it won't escape this chunk
 +        int randomX = pos.getMinBlockX() + random.nextInt(16);
@@ -214,7 +214,7 @@
  
      @VisibleForDebug
      public static void spawnCategoryForPosition(final MobCategory mobCategory, final ServerLevel level, final BlockPos start) {
-@@ -237,12 +_,32 @@
+@@ -238,12 +_,32 @@
          final NaturalSpawner.AfterSpawnCallback spawnCallback
      ) {
          // Paper start - Optional per player mob spawns
@@ -251,12 +251,12 @@
          final BlockPos start,
          final NaturalSpawner.SpawnPredicate extraTest,
          final NaturalSpawner.AfterSpawnCallback spawnCallback,
-@@ -250,47 +_,72 @@
+@@ -251,47 +_,73 @@
          final @Nullable Consumer<Entity> trackEntity
      ) {
          // Paper end - Optional per player mob spawns
 +        final ServerLevel level = regionizedWorldData.world;
-+        final RandomSource fastRandom = regionizedWorldData.getCanvasWorldData().simpleUnsafeLocalRandom;
++        final RandomSource fastRandom = regionizedWorldData.simpleUnsafeLocalRandom;
 +        final net.minecraft.world.level.border.WorldBorder border = level.getWorldBorder();
 +
 +        final int minX = chunk.getPos().getMinBlockX();
@@ -310,10 +310,14 @@
                      pos.set(x, yStart, z);
                      double xx = x + 0.5;
                      double zz = z + 0.5;
-                     Player nearestPlayer = level.getNearestPlayer(xx, yStart, zz, -1.0, false);
-                     if (nearestPlayer != null) {
-                         double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
+-                    Player nearestPlayer = level.getNearestPlayer(xx, yStart, zz, -1.0, false);
+-                    if (nearestPlayer != null) {
+-                        double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
 -                        if (level.isLoadedAndInBounds(pos) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) { // Paper - don't load chunks for mob spawn
++                    // Canvas start - cheaper nearest player check for spawning
++                    double nearestPlayerDistanceSqr = canvas$nearestPlayerDistanceSqr(regionizedWorldData, xx, yStart, zz);
++                    if (nearestPlayerDistanceSqr != -1.0) {
++                    // Canvas end - cheaper nearest player check for spawning
 +                        if (border.isWithinBounds(pos) && isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) { // Paper - don't load chunks for mob spawn // Canvas - reduce chunk lookups
                              if (currentSpawnData == null) {
                                  Optional<MobSpawnSettings.SpawnerData> nextSpawnData = getRandomSpawnMobAt(
@@ -335,7 +339,7 @@
                              // Paper start - per player mob count backoff
                              if (doSpawning == PreSpawnStatus.ABORT || doSpawning == PreSpawnStatus.CANCELLED) {
                                  level.getChunkSource().chunkMap.updateFailurePlayerMobTypeMap(pos.getX() >> 4, pos.getZ() >> 4, mobCategory);
-@@ -307,7 +_,7 @@
+@@ -308,7 +_,7 @@
                                      return;
                                  }
  
@@ -344,7 +348,41 @@
                                  if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
                                      groupData = mob.finalizeSpawn(
                                          level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.NATURAL, groupData
-@@ -355,8 +_,12 @@
+@@ -343,6 +_,33 @@
+         }
+     }
+ 
++    // Canvas start - cheaper nearest player check for spawning
++    private static double canvas$nearestPlayerDistanceSqr(
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData, final double x, final double y, final double z
++    ) {
++        double nearest = -1.0;
++        for (final net.minecraft.server.level.ServerPlayer player : regionizedWorldData.getLocalPlayers()) {
++            if (player.isSpectator()) {
++                continue;
++            }
++
++            final double dx = player.getX() - x;
++            final double dy = player.getY() - y;
++            final double dz = player.getZ() - z;
++            final double distance = dx * dx + dy * dy + dz * dz;
++            if (nearest == -1.0 || distance < nearest) {
++                nearest = distance;
++                if (distance <= 576.0) {
++                    // see isRightDistanceToPlayerAndSpawnPoint
++                    break;
++                }
++            }
++        }
++
++        return nearest;
++    }
++
++    // Canvas end - cheaper nearest player check for spawning
+     private static boolean isRightDistanceToPlayerAndSpawnPoint(
+         final ServerLevel level, final ChunkAccess chunk, final BlockPos.MutableBlockPos pos, final double nearestPlayerDistanceSqr
+     ) {
+@@ -356,8 +_,12 @@
              return false;
          }
  
@@ -359,7 +397,7 @@
      }
  
      // Paper start - PreCreatureSpawnEvent
-@@ -374,6 +_,8 @@
+@@ -375,6 +_,8 @@
          final ChunkGenerator generator,
          final MobSpawnSettings.SpawnerData currentSpawnData,
          final BlockPos.MutableBlockPos pos,
@@ -368,7 +406,7 @@
          final double nearestPlayerDistanceSqr
      ) {
          // Paper start - PreCreatureSpawnEvent
-@@ -392,9 +_,9 @@
+@@ -393,9 +_,9 @@
          // Paper end - PreCreatureSpawnEvent
              && (type.canSpawnFarFromPlayer() || !(nearestPlayerDistanceSqr > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance()))
              && type.canSummon()
@@ -380,7 +418,7 @@
              && level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
          return success ? PreSpawnStatus.SUCCESS : PreSpawnStatus.FAIL; // Paper - PreCreatureSpawnEvent
      }
-@@ -424,42 +_,42 @@
+@@ -425,42 +_,42 @@
      }
  
      private static Optional<MobSpawnSettings.SpawnerData> getRandomSpawnMobAt(
@@ -431,9 +469,9 @@
 -        if (category == MobCategory.MONSTER && level.getBlockState(pos.below()).is(Blocks.NETHER_BRICKS)) {
 +        if (category == MobCategory.MONSTER && chunk.getBlockState(pos.below()).is(Blocks.NETHER_BRICKS)) { // Canvas - reduce chunk lookups
              Structure fortress = structureManager.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(BuiltinStructures.FORTRESS);
-             return fortress != null && structureManager.getStructureAt(pos, fortress).isValid();
+             return fortress != null && structureManager.getStructureAt(pos, fortress) != null;
          } else {
-@@ -610,18 +_,22 @@
+@@ -611,18 +_,22 @@
          private @Nullable BlockPos lastCheckedPos;
          private @Nullable EntityType<?> lastCheckedType;
          private double lastCharge;
